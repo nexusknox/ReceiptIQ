@@ -16,6 +16,10 @@
                            {{if eq $.Nav "dashboard"}}aria-current="page"{{end}}>Dashboard</a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link{{if eq $.Nav "receipts"}} active{{end}}" href="/receipts"
+                           {{if eq $.Nav "receipts"}}aria-current="page"{{end}}>Receipts</a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link{{if eq $.Nav "settings"}} active{{end}}" href="/settings"
                            {{if eq $.Nav "settings"}}aria-current="page"{{end}}>Settings</a>
                     </li>

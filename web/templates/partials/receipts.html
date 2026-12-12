@@ -1,0 +1,35 @@
+{{/* statusBadge renders a receipt's processing status.
+     Usage: {{template "statusBadge" .Status}} */}}
+{{define "statusBadge"}}<span class="badge rounded-pill {{statusClass .}}">{{.Label}}</span>{{end}}
+
+{{/* receiptTable lists receipts. The context is a map with "Receipts" (a
+     slice of models.Receipt) and "Zone" (the user's time zone). */}}
+{{define "receiptTable"}}
+{{$zone := .Zone}}
+<div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+        <thead>
+        <tr>
+            <th scope="col">File</th>
+            <th scope="col" class="d-none d-md-table-cell">Type</th>
+            <th scope="col" class="d-none d-md-table-cell">Size</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="d-none d-sm-table-cell">Uploaded</th>
+        </tr>
+        </thead>
+        <tbody>
+        {{range .Receipts}}
+            <tr>
+                <td>
+                    <a href="/receipts/{{.ID}}" class="fw-semibold text-decoration-none text-break">{{.OriginalFilename}}</a>
+                </td>
+                <td class="d-none d-md-table-cell small text-uppercase">{{.FileType}}</td>
+                <td class="d-none d-md-table-cell small text-nowrap">{{filesize .SizeBytes}}</td>
+                <td>{{template "statusBadge" .Status}}</td>
+                <td class="d-none d-sm-table-cell small text-nowrap">{{datetime .CreatedAt $zone}}</td>
+            </tr>
+        {{end}}
+        </tbody>
+    </table>
+</div>
+{{end}}

@@ -1,0 +1,62 @@
+{{define "content"}}
+{{$p := .Data.Page}}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-0">Receipts</h1>
+        <p class="text-body-secondary mb-0 small">{{$p.Total}} receipt{{if ne $p.Total 1}}s{{end}}{{if $p.Filtered}} match your filters{{end}}</p>
+    </div>
+    <a class="btn btn-primary" href="/receipts/upload">Upload receipt</a>
+</div>
+
+<form method="get" action="/receipts" class="row g-2 mb-3" role="search">
+    <div class="col-sm-6 col-lg-5">
+        <label class="visually-hidden" for="q">Search receipts</label>
+        <input class="form-control" type="search" id="q" name="q" maxlength="100"
+               placeholder="Search by file name" value="{{$p.Query}}">
+    </div>
+    <div class="col-sm-4 col-lg-3">
+        <label class="visually-hidden" for="status">Status</label>
+        <select class="form-select" id="status" name="status">
+            <option value="">All statuses</option>
+            {{range receiptStatuses}}
+                <option value="{{.}}"{{if eq . $p.Status}} selected{{end}}>{{.Label}}</option>
+            {{end}}
+        </select>
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-outline-secondary" type="submit">Filter</button>
+        {{if $p.Filtered}}<a class="btn btn-link" href="/receipts">Clear</a>{{end}}
+    </div>
+</form>
+
+{{if $p.Receipts}}
+    <div class="card">{{template "receiptTable" (dict "Receipts" $p.Receipts "Zone" .CurrentUser.Timezone)}}</div>
+    {{if gt $p.TotalPages 1}}
+    <nav class="mt-3" aria-label="Receipt pages">
+        <ul class="pagination pagination-sm justify-content-center mb-0">
+            <li class="page-item{{if not $p.HasPrev}} disabled{{end}}">
+                {{if $p.HasPrev}}
+                    <a class="page-link" href="/receipts?page={{$p.PrevPage}}{{with $p.Status}}&amp;status={{.}}{{end}}{{with $p.Query}}&amp;q={{.}}{{end}}">Previous</a>
+                {{else}}<span class="page-link">Previous</span>{{end}}
+            </li>
+            <li class="page-item active" aria-current="page"><span class="page-link">Page {{$p.Page}} of {{$p.TotalPages}}</span></li>
+            <li class="page-item{{if not $p.HasNext}} disabled{{end}}">
+                {{if $p.HasNext}}
+                    <a class="page-link" href="/receipts?page={{$p.NextPage}}{{with $p.Status}}&amp;status={{.}}{{end}}{{with $p.Query}}&amp;q={{.}}{{end}}">Next</a>
+                {{else}}<span class="page-link">Next</span>{{end}}
+            </li>
+        </ul>
+    </nav>
+    {{end}}
+{{else}}
+    <div class="empty-state text-center text-body-secondary py-5 bg-white">
+        {{if $p.Filtered}}
+            <p class="mb-0">No receipts match your filters.</p>
+        {{else}}
+            <p class="mb-1">You haven't uploaded any receipts yet.</p>
+            <p class="small mb-3">Upload photos or scans (JPEG, PNG, WebP) or PDF receipts and invoices.</p>
+            <a class="btn btn-primary btn-sm" href="/receipts/upload">Upload your first receipt</a>
+        {{end}}
+    </div>
+{{end}}
+{{end}}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nexusknox/receiptiq/internal/models"
+	"github.com/nexusknox/receiptiq/internal/service"
 	"github.com/nexusknox/receiptiq/internal/validation"
 )
 
@@ -141,11 +142,54 @@ var funcs = template.FuncMap{
 		}
 		return inZone(t, zone).Format("2 Jan 2006")
 	},
-	"datetime": func(t *time.Time, zone ...string) string {
-		if t == nil || t.IsZero() {
+	// datetime accepts a time.Time or a *time.Time (nil shows a dash).
+	"datetime": func(v any, zone ...string) string {
+		var t time.Time
+		switch v := v.(type) {
+		case time.Time:
+			t = v
+		case *time.Time:
+			if v != nil {
+				t = *v
+			}
+		}
+		if t.IsZero() {
 			return "—"
 		}
-		return inZone(*t, zone).Format("2 Jan 2006 15:04 MST")
+		return inZone(t, zone).Format("2 Jan 2006 15:04 MST")
+	},
+	"filesize": service.FormatBytes,
+	// dict builds a map from key/value pairs so a partial can receive
+	// several values: {{template "x" (dict "A" 1 "B" 2)}}.
+	"dict": func(kv ...any) (map[string]any, error) {
+		if len(kv)%2 != 0 {
+			return nil, fmt.Errorf("dict: odd number of arguments")
+		}
+		m := make(map[string]any, len(kv)/2)
+		for i := 0; i < len(kv); i += 2 {
+			k, ok := kv[i].(string)
+			if !ok {
+				return nil, fmt.Errorf("dict: key %v is not a string", kv[i])
+			}
+			m[k] = kv[i+1]
+		}
+		return m, nil
+	},
+	// receiptStatuses lists every receipt status, e.g. for filter menus.
+	"receiptStatuses": func() []models.ReceiptStatus { return models.ReceiptStatuses },
+	// statusClass picks the Bootstrap badge colour for a receipt status.
+	"statusClass": func(s models.ReceiptStatus) string {
+		switch s {
+		case models.ReceiptConfirmed:
+			return "text-bg-success"
+		case models.ReceiptFailed:
+			return "text-bg-danger"
+		case models.ReceiptProcessing:
+			return "text-bg-info"
+		case models.ReceiptAwaitingReview:
+			return "text-bg-warning"
+		}
+		return "text-bg-secondary"
 	},
 	"timezones": func() []string { return validation.CommonTimezones },
 	"firstName": func(name string) string {

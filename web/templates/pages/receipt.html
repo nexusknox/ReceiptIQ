@@ -1,0 +1,77 @@
+{{define "content"}}
+{{$r := .Data.Receipt}}
+{{$zone := .CurrentUser.Timezone}}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a href="/receipts">Receipts</a></li>
+        <li class="breadcrumb-item active text-break" aria-current="page">{{$r.OriginalFilename}}</li>
+    </ol>
+</nav>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1 text-break">{{$r.OriginalFilename}}</h1>
+        {{template "statusBadge" $r.Status}}
+    </div>
+    <a class="btn btn-outline-primary" href="/receipts/{{$r.ID}}/file?download=1">Download original</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <section class="card" aria-labelledby="previewHeading">
+            <div class="card-body">
+                <h2 class="h5 mb-3" id="previewHeading">Receipt</h2>
+                {{if $r.IsImage}}
+                    <a href="/receipts/{{$r.ID}}/file" target="_blank" rel="noopener">
+                        <img class="receipt-preview img-fluid rounded border" src="/receipts/{{$r.ID}}/file"
+                             alt="Uploaded receipt image {{$r.OriginalFilename}}">
+                    </a>
+                    <p class="small text-body-secondary mt-2 mb-0">Select the image to open it at full size.</p>
+                {{else}}
+                    <div class="empty-state text-center py-5">
+                        <p class="mb-1 fw-semibold">PDF document</p>
+                        <p class="small text-body-secondary">PDF receipts are not previewed here. Download the
+                            original to view it.</p>
+                        <a class="btn btn-primary btn-sm" href="/receipts/{{$r.ID}}/file">Download PDF</a>
+                    </div>
+                {{end}}
+            </div>
+        </section>
+    </div>
+
+    <div class="col-lg-5">
+        <section class="card mb-4" aria-labelledby="detailsHeading">
+            <div class="card-body">
+                <h2 class="h5 mb-3" id="detailsHeading">Details</h2>
+                <dl class="row small mb-0">
+                    <dt class="col-sm-4 text-body-secondary fw-normal">Status</dt>
+                    <dd class="col-sm-8">
+                        {{$r.Status.Label}}
+                        {{if eq $r.Status "pending"}}<div class="text-body-secondary">Stored and waiting for processing. Automatic text extraction is coming in a later update.</div>{{end}}
+                        {{with $r.StatusMessage}}<div class="text-body-secondary">{{.}}</div>{{end}}
+                    </dd>
+                    <dt class="col-sm-4 text-body-secondary fw-normal">Type</dt>
+                    <dd class="col-sm-8 text-uppercase">{{$r.FileType}}</dd>
+                    <dt class="col-sm-4 text-body-secondary fw-normal">Size</dt>
+                    <dd class="col-sm-8">{{filesize $r.SizeBytes}}</dd>
+                    <dt class="col-sm-4 text-body-secondary fw-normal">Uploaded</dt>
+                    <dd class="col-sm-8">{{datetime $r.CreatedAt $zone}}</dd>
+                    <dt class="col-sm-4 text-body-secondary fw-normal">SHA-256</dt>
+                    <dd class="col-sm-8 font-monospace text-break mb-0">{{$r.ChecksumSHA256}}</dd>
+                </dl>
+            </div>
+        </section>
+
+        <section class="card border-danger-subtle" aria-labelledby="deleteHeading">
+            <div class="card-body">
+                <h2 class="h5 mb-1" id="deleteHeading">Delete receipt</h2>
+                <p class="small text-body-secondary">This permanently removes the uploaded file and its details.</p>
+                <form method="post" action="/receipts/{{$r.ID}}/delete"
+                      data-confirm="Delete this receipt permanently?">
+                    {{template "csrf" .}}
+                    <button class="btn btn-outline-danger" type="submit">Delete</button>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+{{end}}

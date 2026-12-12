@@ -175,6 +175,12 @@ func (p *ReceiptPage) HasPrev() bool { return p.Page > 1 }
 // HasNext reports whether there is a next page.
 func (p *ReceiptPage) HasNext() bool { return p.Page < p.TotalPages }
 
+// PrevPage is the number of the previous page.
+func (p *ReceiptPage) PrevPage() int { return p.Page - 1 }
+
+// NextPage is the number of the next page.
+func (p *ReceiptPage) NextPage() int { return p.Page + 1 }
+
 // List returns one page of the user's receipts, newest first.
 func (s *ReceiptService) List(ctx context.Context, userID int64, q ReceiptQuery) (*ReceiptPage, error) {
 	p := &ReceiptPage{Query: truncateRunes(strings.TrimSpace(q.Query), maxQueryRunes), Page: max(q.Page, 1)}

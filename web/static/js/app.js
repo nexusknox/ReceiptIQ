@@ -8,12 +8,46 @@ document.querySelectorAll("input[data-detect-timezone]").forEach((input) => {
     }
 });
 
+// Ask for confirmation before destructive actions (forms opt in with a
+// data-confirm attribute holding the question), and stop uploads of files
+// already known to exceed the size limit.
+document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    const oversized = form.querySelector('input[type="file"][data-too-large]');
+    if (oversized) {
+        event.preventDefault();
+        oversized.reportValidity();
+        return;
+    }
+    if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
+        event.preventDefault();
+    }
+});
+
 // Prevent double submission of forms: disable the submit button once a
 // form is submitted.
 document.addEventListener("submit", (event) => {
     const form = event.target;
-    if (!(form instanceof HTMLFormElement)) return;
+    if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
     form.querySelectorAll('button[type="submit"]').forEach((btn) => {
         btn.disabled = true;
+    });
+});
+
+// Warn about files over the upload limit as soon as they are chosen. The
+// server enforces the limit regardless.
+document.querySelectorAll('input[type="file"][data-max-bytes]').forEach((input) => {
+    input.addEventListener("change", () => {
+        const max = Number(input.dataset.maxBytes);
+        const file = input.files && input.files[0];
+        if (file && max > 0 && file.size > max) {
+            input.dataset.tooLarge = "1";
+            input.setCustomValidity(`This file is larger than the ${input.dataset.maxSize} upload limit.`);
+            input.reportValidity();
+        } else {
+            delete input.dataset.tooLarge;
+            input.setCustomValidity("");
+        }
     });
 });

@@ -28,3 +28,11 @@ body {
     border: 1px dashed var(--sm-border);
     border-radius: 0.75rem;
 }
+
+.receipt-preview {
+    display: block;
+    max-height: 75vh;
+    margin: 0 auto;
+    object-fit: contain;
+    background: #fff;
+}
