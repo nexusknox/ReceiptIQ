@@ -4,9 +4,11 @@ ReceiptIQ is an AI-assisted receipt and expense manager. You upload a receipt,
 ReceiptIQ extracts the merchant, date, amounts and items, and you review and
 correct the result before it becomes a confirmed expense record.
 
-This repository currently contains **Phase 1: the foundation**. It covers
-accounts, sessions, the database layer and the responsive web shell. Receipt
-uploads, OCR and AI extraction come in later phases (see [TODO.md](TODO.md)).
+This repository currently contains **Phase 1 (foundation)** and **Phase 2
+(receipt upload and management)**: accounts, sessions, the database layer,
+the responsive web shell, and uploading, listing, viewing and deleting
+receipt files. OCR and AI extraction come in later phases (see
+[TODO.md](TODO.md)).
 
 ## Stack
 
@@ -27,7 +29,9 @@ internal/config      environment configuration and .env loading
 internal/database    connection pool, migration runner, schema check
 internal/models      domain types
 internal/repository  PostgreSQL data access (parameterized queries only)
-internal/service     business logic: registration, login, sessions, account settings
+internal/service     business logic: registration, login, sessions, account settings, receipts
+internal/storage     local filesystem storage for uploaded receipt files
+internal/filetype    receipt file type detection by content, file name cleaning
 internal/auth        password hashing, session tokens, CSRF token signing
 internal/middleware  sessions, CSRF, security headers, logging, recovery
 internal/handlers    HTTP handlers and routes
@@ -99,7 +103,7 @@ PostgreSQL advisory lock prevents two migration runs at the same time.
 ## Configuration
 
 All settings are environment variables. `.env.example` lists every one with
-its default value. Phase 1 requires only `DATABASE_URL` and `SESSION_SECRET`.
+its default value. Only `DATABASE_URL` and `SESSION_SECRET` are required.
 
 | Variable | Default | Used from |
 |---|---|---|
@@ -112,6 +116,43 @@ its default value. Phase 1 requires only `DATABASE_URL` and `SESSION_SECRET`.
 
 Later-phase settings are already read and validated, but nothing uses them
 yet. The OpenAI key is only ever used on the server.
+
+## Receipts
+
+Signed-in users can upload receipts under **Receipts**:
+
+- Supported files: JPEG, PNG and WebP images and PDF documents, up to
+  `MAX_UPLOAD_SIZE_MB` (15 MB by default). One file per upload.
+- The type is decided from the file's content (magic bytes), not from the
+  name or the browser's Content-Type. A file name extension, if present, must
+  be a supported one and agree with the content. Images must have a readable
+  header and at most 80 megapixels (20,000 pixels per side).
+- Files are stored under `RECEIPT_STORAGE_PATH` as
+  `<user id>/<32 random hex characters>`. The client's file name is only kept
+  (cleaned) as display metadata and never used as a path; storage keys are
+  validated before every file access, so path traversal is not possible. A
+  SHA-256 checksum is recorded for each file.
+- The receipt list is paginated (20 per page) and can be filtered by status
+  and searched by file name. The dashboard shows recent receipts and a count
+  per status.
+- The detail page previews images inline. PDFs are offered as a download.
+  Files are served with the type determined at upload, `nosniff`, a
+  sandboxing Content-Security-Policy and `Cache-Control: private, no-store`.
+- Deleting a receipt removes its database record and the stored file.
+- Every receipt query is scoped to the signed-in user. Another user's receipt
+  returns 404, exactly like one that does not exist.
+
+Receipt statuses: **Uploaded** (`pending`, waiting for processing),
+**Processing**, **Awaiting review**, **Confirmed** and **Failed**. In Phase 2
+every upload stays Uploaded; OCR and extraction in later phases move it on.
+
+Uploads larger than the limit are rejected with a "file too large" message
+(HTTP 413). The server's read timeout is two minutes to allow large uploads on
+slow connections; behind Nginx, set `client_max_body_size` a little above
+`MAX_UPLOAD_SIZE_MB`.
+
+Back up `RECEIPT_STORAGE_PATH` together with the database: the database holds
+only metadata, the original files live on disk.
 
 ## Time zones
 
@@ -149,9 +190,13 @@ These tests are skipped when the variable is unset.
 - Login creates a fresh session and discards any existing one. Changing your
   password signs out all other sessions. Expired sessions are rejected and
   cleaned up by a background job.
+- Uploaded files are validated by content, stored under random names outside
+  the web root, and served only to their owner with a server-determined
+  Content-Type, `X-Content-Type-Options: nosniff` and a sandboxing CSP.
 - Every POST request is protected by a signed double-submit CSRF token: an
   HMAC of a random cookie, keyed from `SESSION_SECRET`. The CSRF cookie rotates
-  on login and logout.
+  on login and logout. Multipart upload bodies are size-limited while the
+  token is read, and temporary upload files are removed after each request.
 - Responses carry a Content-Security-Policy and other security headers.
 - Login failures return a generic message, and their timing does not reveal
   whether an account exists.
