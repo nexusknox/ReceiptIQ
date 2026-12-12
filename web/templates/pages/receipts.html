@@ -3,7 +3,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
         <h1 class="h3 mb-0">Receipts</h1>
-        <p class="text-body-secondary mb-0 small">{{$p.Total}} receipt{{if ne $p.Total 1}}s{{end}}{{if $p.Filtered}} match your filters{{end}}</p>
+        <p class="text-body-secondary mb-0 small">{{$p.Total}} receipt{{if ne $p.Total 1}}s{{end}}{{if $p.Filtered}} {{if eq $p.Total 1}}matches{{else}}match{{end}} your filters{{end}}</p>
     </div>
     <a class="btn btn-primary" href="/receipts/upload">Upload receipt</a>
 </div>
