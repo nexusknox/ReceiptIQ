@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -16,6 +17,11 @@ const (
 	CSRFHeader     = "X-CSRF-Token"
 )
 
+// MultipartMemory is how much of a multipart body is kept in memory while
+// parsing; larger file parts spill to temporary files that are removed
+// when the request finishes.
+const MultipartMemory = 4 << 20
+
 // maxCSRFFormBytes bounds how much of a URL-encoded body is read to find the
 // token. Handlers apply the same limit when they parse the form.
 const maxCSRFFormBytes = 1 << 20
@@ -26,15 +32,24 @@ type CSRF struct {
 	secure bool
 	logger *slog.Logger
 	reject http.HandlerFunc
-	// maxMultipartBytes bounds multipart bodies read while looking for the
-	// token (used for file uploads from Phase 2).
+	// maxMultipartBytes bounds multipart bodies (receipt uploads) read
+	// while looking for the token.
 	maxMultipartBytes int64
+	// tooLarge, if set, renders the response for bodies over the limit.
+	tooLarge http.HandlerFunc
 }
 
 // NewCSRF builds the middleware. reject renders the response for requests
 // that fail the check.
 func NewCSRF(signer *auth.CSRF, secure bool, maxMultipartBytes int64, logger *slog.Logger, reject http.HandlerFunc) *CSRF {
 	return &CSRF{signer: signer, secure: secure, logger: logger, reject: reject, maxMultipartBytes: maxMultipartBytes}
+}
+
+// OnBodyTooLarge sets the handler for requests whose body exceeds the size
+// limit, so users get a clear "file too large" message instead of a CSRF
+// error. Without it such requests are rejected like a missing token.
+func (m *CSRF) OnBodyTooLarge(h http.HandlerFunc) {
+	m.tooLarge = h
 }
 
 type csrfKey struct{}
@@ -71,7 +86,20 @@ func (m *CSRF) Protect(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if !hadCookie || !m.signer.Verify(cookieVal, m.submittedToken(w, r)) {
+		// Remove any temporary files created while parsing an upload.
+		defer func() {
+			if r.MultipartForm != nil {
+				_ = r.MultipartForm.RemoveAll()
+			}
+		}()
+		token, err := m.submittedToken(w, r)
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) && m.tooLarge != nil {
+			m.logger.WarnContext(r.Context(), "request body too large", "path", r.URL.Path, "limit", tooBig.Limit)
+			m.tooLarge(w, r)
+			return
+		}
+		if !hadCookie || !m.signer.Verify(cookieVal, token) {
 			m.logger.WarnContext(r.Context(), "csrf check failed", "path", r.URL.Path, "had_cookie", hadCookie)
 			m.reject(w, r)
 			return
@@ -103,17 +131,24 @@ func (m *CSRF) setCookie(w http.ResponseWriter, v string) {
 }
 
 // submittedToken reads the token from the X-CSRF-Token header (for
-// JavaScript requests) or from the csrf_token form field.
-func (m *CSRF) submittedToken(w http.ResponseWriter, r *http.Request) string {
+// JavaScript requests) or from the csrf_token form field. The parsed form
+// stays on r for the handler.
+func (m *CSRF) submittedToken(w http.ResponseWriter, r *http.Request) (string, error) {
 	if tok := r.Header.Get(CSRFHeader); tok != "" {
-		return tok
+		return tok, nil
 	}
-	limit := int64(maxCSRFFormBytes)
+	var err error
 	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt == "multipart/form-data" {
-		limit = m.maxMultipartBytes
+		r.Body = http.MaxBytesReader(w, r.Body, m.maxMultipartBytes)
+		err = r.ParseMultipartForm(MultipartMemory)
+	} else {
+		r.Body = http.MaxBytesReader(w, r.Body, maxCSRFFormBytes)
+		err = r.ParseForm()
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	return r.PostFormValue(CSRFFormField)
+	if err != nil {
+		return "", err
+	}
+	return r.PostForm.Get(CSRFFormField), nil
 }
 
 func isSafeMethod(method string) bool {

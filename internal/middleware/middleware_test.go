@@ -1,7 +1,10 @@
 package middleware_test
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -187,6 +190,57 @@ func TestCSRFValidatesUnsafeRequests(t *testing.T) {
 	}
 	if rec := get(h, "/", ""); rec.Code != http.StatusOK {
 		t.Errorf("GET without token should pass: %d", rec.Code)
+	}
+}
+
+// multipartPost sends a multipart form with an optional token and a file
+// of the given size.
+func multipartPost(h http.Handler, cookie, token string, fileSize int) *httptest.ResponseRecorder {
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	if token != "" {
+		mw.WriteField(middleware.CSRFFormField, token)
+	}
+	fw, _ := mw.CreateFormFile("file", "receipt.pdf")
+	fw.Write(bytes.Repeat([]byte("x"), fileSize))
+	mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/upload", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.AddCookie(&http.Cookie{Name: middleware.CSRFCookieName, Value: cookie})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestCSRFMultipartUploads(t *testing.T) {
+	m, signer := newCSRF(t) // multipart limit 1 MiB
+	cookie, _ := signer.NewCookieValue()
+	good := signer.Token(cookie)
+	fileSeen := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, hdr, err := r.FormFile("file")
+		if err != nil {
+			t.Errorf("handler cannot read file: %v", err)
+			return
+		}
+		fmt.Fprint(w, hdr.Size)
+	})
+	h := m.Protect(fileSeen)
+
+	if rec := multipartPost(h, cookie, good, 1000); rec.Code != http.StatusOK || rec.Body.String() != "1000" {
+		t.Errorf("valid multipart: %d %q", rec.Code, rec.Body)
+	}
+	if rec := multipartPost(h, cookie, "", 10); rec.Code != http.StatusForbidden {
+		t.Errorf("multipart without token: %d", rec.Code)
+	}
+	// Without a too-large handler an oversized body is simply rejected.
+	if rec := multipartPost(h, cookie, good, 2<<20); rec.Code != http.StatusForbidden {
+		t.Errorf("oversized, no handler: %d", rec.Code)
+	}
+	m.OnBodyTooLarge(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "too large", http.StatusRequestEntityTooLarge)
+	})
+	if rec := multipartPost(h, cookie, good, 2<<20); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("oversized: %d", rec.Code)
 	}
 }
 
