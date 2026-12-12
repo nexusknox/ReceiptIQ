@@ -1,0 +1,75 @@
+{{define "content"}}
+<h1 class="h3 mb-4">Settings</h1>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <section class="card h-100" id="profile" aria-labelledby="profileHeading">
+            <div class="card-body">
+                <h2 class="h5 mb-3" id="profileHeading">Profile</h2>
+                <form method="post" action="/settings/profile" novalidate>
+                    {{template "csrf" .}}
+                    <div class="mb-3">
+                        <label class="form-label" for="settings_email">Email</label>
+                        <input class="form-control" id="settings_email" type="email" value="{{.CurrentUser.Email}}"
+                               disabled readonly>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="display_name">Name</label>
+                        <input class="form-control{{if index .Errors "display_name"}} is-invalid{{end}}"
+                               id="display_name" name="display_name" type="text" maxlength="100"
+                               autocomplete="name" required value="{{index .Form "display_name"}}">
+                        {{template "fieldError" (index .Errors "display_name")}}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="timezone">Time zone</label>
+                        <input class="form-control{{if index .Errors "timezone"}} is-invalid{{end}}"
+                               id="timezone" name="timezone" type="text" list="timezoneOptions" maxlength="64"
+                               autocomplete="off" required value="{{index .Form "timezone"}}"
+                               aria-describedby="timezoneHelp">
+                        <datalist id="timezoneOptions">
+                            {{range timezones}}<option value="{{.}}">{{end}}
+                        </datalist>
+                        <div id="timezoneHelp" class="form-text">Dates are shown in this time zone, e.g. Africa/Nairobi.</div>
+                        {{template "fieldError" (index .Errors "timezone")}}
+                    </div>
+                    <button class="btn btn-primary" type="submit">Save</button>
+                </form>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-lg-6">
+        <section class="card h-100" id="password" aria-labelledby="passwordHeading">
+            <div class="card-body">
+                <h2 class="h5 mb-1" id="passwordHeading">Change password</h2>
+                <p class="text-body-secondary small">Changing your password signs you out on all other devices.</p>
+                <form method="post" action="/settings/password" novalidate>
+                    {{template "csrf" .}}
+                    <div class="mb-3">
+                        <label class="form-label" for="current_password">Current password</label>
+                        <input class="form-control{{if index .Errors "current_password"}} is-invalid{{end}}"
+                               id="current_password" name="current_password" type="password"
+                               autocomplete="current-password" required>
+                        {{template "fieldError" (index .Errors "current_password")}}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="new_password">New password</label>
+                        <input class="form-control{{if index .Errors "new_password"}} is-invalid{{end}}"
+                               id="new_password" name="new_password" type="password" minlength="8"
+                               autocomplete="new-password" required>
+                        {{template "fieldError" (index .Errors "new_password")}}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="confirm_password">Confirm new password</label>
+                        <input class="form-control{{if index .Errors "confirm_password"}} is-invalid{{end}}"
+                               id="confirm_password" name="confirm_password" type="password"
+                               autocomplete="new-password" required>
+                        {{template "fieldError" (index .Errors "confirm_password")}}
+                    </div>
+                    <button class="btn btn-primary" type="submit">Update password</button>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+{{end}}

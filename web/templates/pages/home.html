@@ -1,0 +1,45 @@
+{{define "content"}}
+<section class="py-5 text-center">
+    <h1 class="display-5 fw-bold">Stop typing in your receipts</h1>
+    <p class="lead text-body-secondary col-lg-8 mx-auto">
+        ReceiptIQ reads your receipts and invoices, pulls out the merchant, date, amounts and items,
+        and turns them into organized expense records. You review every extraction before it is
+        saved, so your financial records stay under your control.
+    </p>
+    <div class="d-flex flex-wrap gap-2 justify-content-center mt-4">
+        {{if .CurrentUser}}
+            <a href="/dashboard" class="btn btn-primary btn-lg px-4">Go to your dashboard</a>
+        {{else}}
+            <a href="/register" class="btn btn-primary btn-lg px-4">Create a free account</a>
+            <a href="/login" class="btn btn-outline-secondary btn-lg px-4">Log in</a>
+        {{end}}
+    </div>
+</section>
+
+<section class="row g-4 pb-4">
+    <div class="col-md-6 col-lg-3">
+        <div class="card h-100"><div class="card-body">
+            <h2 class="h6 text-primary text-uppercase small fw-bold">Upload</h2>
+            <p class="mb-0">Snap a photo or upload a PDF of any receipt or invoice.</p>
+        </div></div>
+    </div>
+    <div class="col-md-6 col-lg-3">
+        <div class="card h-100"><div class="card-body">
+            <h2 class="h6 text-primary text-uppercase small fw-bold">Extract</h2>
+            <p class="mb-0">OCR and AI pick out the merchant, totals, tax and line items for you.</p>
+        </div></div>
+    </div>
+    <div class="col-md-6 col-lg-3">
+        <div class="card h-100"><div class="card-body">
+            <h2 class="h6 text-primary text-uppercase small fw-bold">Review</h2>
+            <p class="mb-0">Check and correct every value before it becomes a confirmed expense.</p>
+        </div></div>
+    </div>
+    <div class="col-md-6 col-lg-3">
+        <div class="card h-100"><div class="card-body">
+            <h2 class="h6 text-primary text-uppercase small fw-bold">Understand</h2>
+            <p class="mb-0">Search, categorize and track your spending across currencies.</p>
+        </div></div>
+    </div>
+</section>
+{{end}}

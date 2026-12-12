@@ -1,0 +1,20 @@
+{{define "csrf"}}<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">{{end}}
+
+{{define "alerts"}}
+{{if .Flash}}
+<div class="alert alert-success alert-dismissible fade show" role="status">
+    {{.Flash}}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{{end}}
+{{if .Alert}}
+<div class="alert alert-{{if .AlertKind}}{{.AlertKind}}{{else}}info{{end}} alert-dismissible fade show" role="alert">
+    {{.Alert}}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{{end}}
+{{end}}
+
+{{/* fieldError renders the validation message for a field, if any.
+     Usage: {{template "fieldError" (index .Errors "email")}} */}}
+{{define "fieldError"}}{{if .}}<div class="invalid-feedback d-block">{{.}}</div>{{end}}{{end}}

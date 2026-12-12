@@ -1,0 +1,37 @@
+{{define "content"}}
+{{$u := .CurrentUser}}
+<div class="mb-4">
+    <h1 class="h3 mb-1">Hi {{firstName $u.DisplayName}}</h1>
+    <p class="text-body-secondary mb-0">Here is an overview of your expenses.</p>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h5">Your receipts</h2>
+                <div class="empty-state text-center text-body-secondary py-5">
+                    <p class="mb-1">You haven't uploaded any receipts yet.</p>
+                    <p class="small mb-0">Receipt uploads are the next feature on the way. Once they arrive,
+                        receipts awaiting review, recent transactions and your monthly spending will appear here.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h5">Your account</h2>
+                <dl class="row small mb-3">
+                    <dt class="col-5 text-body-secondary fw-normal">Name</dt><dd class="col-7">{{$u.DisplayName}}</dd>
+                    <dt class="col-5 text-body-secondary fw-normal">Email</dt><dd class="col-7 text-break">{{$u.Email}}</dd>
+                    <dt class="col-5 text-body-secondary fw-normal">Time zone</dt><dd class="col-7">{{$u.Timezone}}</dd>
+                    <dt class="col-5 text-body-secondary fw-normal">Joined</dt><dd class="col-7">{{date $u.CreatedAt $u.Timezone}}</dd>
+                    <dt class="col-5 text-body-secondary fw-normal">Last login</dt><dd class="col-7">{{datetime $u.LastLoginAt $u.Timezone}}</dd>
+                </dl>
+                <a class="btn btn-outline-primary btn-sm" href="/settings">Account settings</a>
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}

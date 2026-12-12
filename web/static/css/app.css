@@ -1,0 +1,30 @@
+:root {
+    --sm-bg: #f5f7fb;
+    --sm-border: #e3e7ef;
+}
+
+body {
+    background-color: var(--sm-bg);
+}
+
+.card {
+    border-color: var(--sm-border);
+    border-radius: 0.75rem;
+}
+
+.brand-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 0.5rem;
+    background: var(--bs-primary);
+    color: #fff;
+    font-size: 1rem;
+}
+
+.empty-state {
+    border: 1px dashed var(--sm-border);
+    border-radius: 0.75rem;
+}
