@@ -32,10 +32,12 @@ func TestMigrationsRoundTrip(t *testing.T) {
 			break
 		}
 	}
-	var exists bool
-	db.QueryRowContext(ctx, `SELECT to_regclass('public.users') IS NOT NULL`).Scan(&exists)
-	if exists {
-		t.Error("users table should be dropped after rolling back")
+	for _, table := range []string{"users", "sessions", "receipts"} {
+		var exists bool
+		db.QueryRowContext(ctx, `SELECT to_regclass('public.' || $1) IS NOT NULL`, table).Scan(&exists)
+		if exists {
+			t.Errorf("%s table should be dropped after rolling back", table)
+		}
 	}
 
 	if _, err := m.Up(ctx); err != nil {
