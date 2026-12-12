@@ -28,6 +28,7 @@ import (
 	"github.com/nexusknox/receiptiq/internal/render"
 	"github.com/nexusknox/receiptiq/internal/repository"
 	"github.com/nexusknox/receiptiq/internal/service"
+	"github.com/nexusknox/receiptiq/internal/storage"
 	"github.com/nexusknox/receiptiq/migrations"
 	"github.com/nexusknox/receiptiq/web"
 )
@@ -86,19 +87,29 @@ func run() error {
 	authSvc := service.NewAuthService(users, sessions, hasher, cfg.Session.Duration, logger)
 	accountSvc := service.NewAccountService(users, sessions, hasher, logger)
 
+	files, err := storage.NewLocal(cfg.Storage.ReceiptPath)
+	if err != nil {
+		return err
+	}
+	receipts := repository.NewReceiptRepository(db)
+	receiptSvc := service.NewReceiptService(receipts, files, cfg.Storage.MaxUploadBytes, logger)
+
 	var h *handlers.Handlers
-	csrf := middleware.NewCSRF(csrfSigner, cfg.App.IsProduction(), cfg.Storage.MaxUploadBytes, logger,
+	csrf := middleware.NewCSRF(csrfSigner, cfg.App.IsProduction(), handlers.UploadRequestLimit(cfg.Storage.MaxUploadBytes), logger,
 		func(w http.ResponseWriter, r *http.Request) { h.CSRFFailed(w, r) })
 	h = handlers.New(handlers.Deps{
-		Auth:       authSvc,
-		Account:    accountSvc,
-		Renderer:   renderer,
-		Cookie:     middleware.SessionCookie{Name: cfg.Session.CookieName, Secure: cfg.App.IsProduction()},
-		CSRF:       csrf,
-		Logger:     logger,
-		DB:         db,
-		Production: cfg.App.IsProduction(),
+		Auth:           authSvc,
+		Account:        accountSvc,
+		Receipts:       receiptSvc,
+		Renderer:       renderer,
+		Cookie:         middleware.SessionCookie{Name: cfg.Session.CookieName, Secure: cfg.App.IsProduction()},
+		CSRF:           csrf,
+		Logger:         logger,
+		DB:             db,
+		Production:     cfg.App.IsProduction(),
+		MaxUploadBytes: cfg.Storage.MaxUploadBytes,
 	})
+	csrf.OnBodyTooLarge(h.BodyTooLarge)
 
 	scheduler := jobs.NewScheduler(logger)
 	scheduler.Add(jobs.SessionCleanupTask(authSvc, cfg.Session.CleanupInterval, logger))
@@ -108,16 +119,19 @@ func run() error {
 		Addr:              cfg.App.Addr(),
 		Handler:           h.Routes(web.Static()),
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		MaxHeaderBytes:    1 << 20,
-		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+		// Long enough for a maximum-size upload on a slow connection;
+		// ReadHeaderTimeout still cuts off slow-header clients quickly.
+		ReadTimeout:    2 * time.Minute,
+		WriteTimeout:   2 * time.Minute,
+		IdleTimeout:    120 * time.Second,
+		MaxHeaderBytes: 1 << 20,
+		ErrorLog:       slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("server starting", "addr", srv.Addr, "env", cfg.App.Env, "base_url", cfg.App.BaseURL)
+		logger.Info("server starting", "addr", srv.Addr, "env", cfg.App.Env, "base_url", cfg.App.BaseURL,
+			"receipt_storage", files.Root(), "max_upload", service.FormatBytes(cfg.Storage.MaxUploadBytes))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
