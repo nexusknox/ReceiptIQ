@@ -33,6 +33,13 @@ func (h *Handlers) Routes(static fs.FS) http.Handler {
 	handle("POST /settings/profile", signedIn, h.UpdateProfile)
 	handle("POST /settings/password", signedIn, h.ChangePassword)
 
+	handle("GET /receipts", signedIn, h.ListReceipts)
+	handle("GET /receipts/upload", signedIn, h.UploadForm)
+	handle("POST /receipts", signedIn, h.UploadReceipt)
+	handle("GET /receipts/{id}", signedIn, h.ShowReceipt)
+	handle("GET /receipts/{id}/file", signedIn, h.ReceiptFile)
+	handle("POST /receipts/{id}/delete", signedIn, h.DeleteReceipt)
+
 	mux.HandleFunc("/", h.NotFound)
 
 	// Order matters: the user is loaded before CSRF so the CSRF error page

@@ -40,12 +40,15 @@ type Pinger interface {
 type Deps struct {
 	Auth       AuthService
 	Account    AccountService
+	Receipts   ReceiptService
 	Renderer   *render.Renderer
 	Cookie     middleware.SessionCookie
 	CSRF       *middleware.CSRF
 	Logger     *slog.Logger
 	DB         Pinger
 	Production bool
+	// MaxUploadBytes is the per-file upload limit.
+	MaxUploadBytes int64
 }
 
 // Handlers implements the application's HTTP endpoints.

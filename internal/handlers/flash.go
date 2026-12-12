@@ -13,6 +13,9 @@ var flashMessages = map[string]string{
 	"password_changed": "Your password has been changed. Other sessions were signed out.",
 	"welcome":          "Welcome to ReceiptIQ! Your account is ready.",
 	"logged_out":       "You have been logged out.",
+
+	"receipt_uploaded": "Your receipt was uploaded. It is waiting to be processed.",
+	"receipt_deleted":  "The receipt was deleted.",
 }
 
 const flashCookieName = "receiptiq_flash"
