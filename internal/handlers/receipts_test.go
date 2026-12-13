@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/nexusknox/receiptiq/internal/models"
+	"github.com/nexusknox/receiptiq/internal/storage"
 	"github.com/nexusknox/receiptiq/internal/testutil"
 )
 
@@ -271,8 +272,10 @@ func TestUploadFilenameIsSanitized(t *testing.T) {
 	if page := b.get(path); !strings.Contains(page.body, "café &#34;receipt&#34;.pdf") {
 		t.Error("cleaned name not shown")
 	}
+	// Stored names are server-generated keys only. (Checking for parts of
+	// the client name would be flaky: random hex can contain "caf".)
 	for _, f := range a.storedFiles(t) {
-		if strings.Contains(f, "receipt") || strings.Contains(f, "caf") {
+		if !storage.ValidKey(f) {
 			t.Errorf("client name used on disk: %s", f)
 		}
 	}
