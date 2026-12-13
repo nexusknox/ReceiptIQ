@@ -92,6 +92,7 @@ func (s *MemoryReceipts) DeleteForUser(_ context.Context, userID, id int64) (*mo
 		return nil, models.ErrNotFound
 	}
 	delete(s.m.receipts, id)
+	delete(s.m.texts, id)
 	return r, nil
 }
 
@@ -101,6 +102,15 @@ func (s *MemoryReceipts) SetStatus(id int64, status models.ReceiptStatus, messag
 	defer s.m.mu.Unlock()
 	if r, ok := s.m.receipts[id]; ok {
 		r.Status, r.StatusMessage = status, message
+	}
+}
+
+// SetChecksum changes a receipt's recorded checksum (test helper).
+func (s *MemoryReceipts) SetChecksum(id int64, sum string) {
+	s.m.mu.Lock()
+	defer s.m.mu.Unlock()
+	if r, ok := s.m.receipts[id]; ok {
+		r.ChecksumSHA256 = sum
 	}
 }
 

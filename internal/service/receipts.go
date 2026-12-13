@@ -21,6 +21,12 @@ type ReceiptStore interface {
 	ListForUser(ctx context.Context, userID int64, f models.ReceiptFilter) ([]models.Receipt, int, error)
 	CountByStatus(ctx context.Context, userID int64) (map[models.ReceiptStatus]int, error)
 	DeleteForUser(ctx context.Context, userID, id int64) (*models.Receipt, error)
+	RetryForUser(ctx context.Context, userID, id int64) error
+}
+
+// ReceiptTextStore reads extracted receipt text, scoped to one user.
+type ReceiptTextStore interface {
+	GetForUser(ctx context.Context, userID, receiptID int64) (*models.ReceiptText, error)
 }
 
 // ReceiptPageSize is the number of receipts per page in listings.
@@ -29,17 +35,31 @@ const ReceiptPageSize = 20
 // maxQueryRunes bounds the listing search term.
 const maxQueryRunes = 100
 
-// ReceiptService manages uploaded receipts: validation, storage on disk and
-// metadata in the database.
+// ReceiptService manages uploaded receipts: validation, storage on disk,
+// metadata in the database, and access to extracted text.
 type ReceiptService struct {
 	receipts       ReceiptStore
+	texts          ReceiptTextStore
 	files          storage.Store
 	maxUploadBytes int64
 	logger         *slog.Logger
+	// notify wakes the processing workers when work is queued.
+	notify func()
 }
 
-func NewReceiptService(receipts ReceiptStore, files storage.Store, maxUploadBytes int64, logger *slog.Logger) *ReceiptService {
-	return &ReceiptService{receipts: receipts, files: files, maxUploadBytes: maxUploadBytes, logger: logger}
+func NewReceiptService(receipts ReceiptStore, texts ReceiptTextStore, files storage.Store, maxUploadBytes int64,
+	logger *slog.Logger) *ReceiptService {
+	return &ReceiptService{receipts: receipts, texts: texts, files: files, maxUploadBytes: maxUploadBytes,
+		logger: logger, notify: func() {}}
+}
+
+// SetQueueNotifier sets the function called after a receipt is queued for
+// processing (an upload or a retry), so workers start at once instead of
+// at their next poll. It must be called before the service is used.
+func (s *ReceiptService) SetQueueNotifier(fn func()) {
+	if fn != nil {
+		s.notify = fn
+	}
 }
 
 // MaxUploadBytes is the configured per-file limit.
@@ -108,6 +128,7 @@ func (s *ReceiptService) Upload(ctx context.Context, userID int64, in UploadInpu
 	}
 	s.logger.InfoContext(ctx, "receipt uploaded", "user_id", userID, "receipt_id", r.ID,
 		"file_type", r.FileType, "size_bytes", r.SizeBytes)
+	s.notify()
 	return r, nil
 }
 
@@ -230,6 +251,24 @@ func (s *ReceiptService) Delete(ctx context.Context, userID, id int64) error {
 	s.removeFile(ctx, r.StorageKey)
 	s.logger.InfoContext(ctx, "receipt deleted", "user_id", userID, "receipt_id", id)
 	return nil
+}
+
+// Retry queues a receipt whose processing failed for another attempt. It
+// returns models.ErrInvalidState when the receipt has not failed.
+func (s *ReceiptService) Retry(ctx context.Context, userID, id int64) error {
+	if err := s.receipts.RetryForUser(ctx, userID, id); err != nil {
+		return err
+	}
+	s.logger.InfoContext(ctx, "receipt processing retry requested", "user_id", userID, "receipt_id", id)
+	s.notify()
+	return nil
+}
+
+// Text returns the extracted text of the user's receipt, or
+// models.ErrNotFound when the receipt does not exist, belongs to someone
+// else or has no text yet.
+func (s *ReceiptService) Text(ctx context.Context, userID, id int64) (*models.ReceiptText, error) {
+	return s.texts.GetForUser(ctx, userID, id)
 }
 
 // Open returns the receipt and its file for viewing or download. The

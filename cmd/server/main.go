@@ -92,7 +92,7 @@ func run() error {
 		return err
 	}
 	receipts := repository.NewReceiptRepository(db)
-	receiptSvc := service.NewReceiptService(receipts, files, cfg.Storage.MaxUploadBytes, logger)
+	receiptSvc := service.NewReceiptService(receipts, repository.NewReceiptTextRepository(db), files, cfg.Storage.MaxUploadBytes, logger)
 
 	var h *handlers.Handlers
 	csrf := middleware.NewCSRF(csrfSigner, cfg.App.IsProduction(), handlers.UploadRequestLimit(cfg.Storage.MaxUploadBytes), logger,

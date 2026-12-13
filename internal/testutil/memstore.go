@@ -44,6 +44,7 @@ type MemoryStore struct {
 	users    map[int64]*models.User
 	sessions map[int64]*models.Session
 	receipts map[int64]*models.Receipt
+	texts    map[int64]*models.ReceiptText // by receipt ID
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -51,6 +52,7 @@ func NewMemoryStore() *MemoryStore {
 		users:    map[int64]*models.User{},
 		sessions: map[int64]*models.Session{},
 		receipts: map[int64]*models.Receipt{},
+		texts:    map[int64]*models.ReceiptText{},
 	}
 }
 

@@ -66,7 +66,7 @@ func newApp(t *testing.T) *app {
 		t.Fatal(err)
 	}
 	receipts := store.Receipts()
-	receiptSvc := service.NewReceiptService(receipts, files, testMaxUpload, logger)
+	receiptSvc := service.NewReceiptService(receipts, store.Texts(), files, testMaxUpload, logger)
 
 	var h *handlers.Handlers
 	csrf := middleware.NewCSRF(signer, false, handlers.UploadRequestLimit(testMaxUpload), logger, func(w http.ResponseWriter, r *http.Request) {

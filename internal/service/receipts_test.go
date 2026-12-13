@@ -30,9 +30,10 @@ func newReceiptFixture(t *testing.T) receiptFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipts := testutil.NewMemoryStore().Receipts()
+	store := testutil.NewMemoryStore()
+	receipts := store.Receipts()
 	return receiptFixture{
-		svc:      service.NewReceiptService(receipts, files, testLimit, testutil.DiscardLogger()),
+		svc:      service.NewReceiptService(receipts, store.Texts(), files, testLimit, testutil.DiscardLogger()),
 		receipts: receipts,
 		files:    files,
 	}
@@ -278,5 +279,48 @@ func TestFormatBytes(t *testing.T) {
 		if got := service.FormatBytes(n); got != want {
 			t.Errorf("FormatBytes(%d) = %q, want %q", n, got, want)
 		}
+	}
+}
+
+func TestUploadAndRetryWakeWorkers(t *testing.T) {
+	f := newReceiptFixture(t)
+	woken := 0
+	f.svc.SetQueueNotifier(func() { woken++ })
+	ctx := context.Background()
+
+	r, err := f.svc.Upload(ctx, 1, upload("a.png", testutil.PNG(4, 4)))
+	if err != nil || woken != 1 {
+		t.Fatalf("upload: %v (woken %d)", err, woken)
+	}
+	if _, err := f.svc.Upload(ctx, 1, upload("bad.png", []byte("nope"))); err == nil || woken != 1 {
+		t.Errorf("rejected upload must not wake workers (woken %d)", woken)
+	}
+
+	// Only failed receipts can be retried.
+	if err := f.svc.Retry(ctx, 1, r.ID); err != nil || woken != 2 {
+		t.Errorf("retry pending: %v (woken %d)", err, woken)
+	}
+	f.receipts.SetStatus(r.ID, models.ReceiptTextExtracted, "")
+	if err := f.svc.Retry(ctx, 1, r.ID); !errors.Is(err, models.ErrInvalidState) {
+		t.Errorf("retry extracted: %v", err)
+	}
+	f.receipts.SetStatus(r.ID, models.ReceiptFailed, "OCR failed")
+	if err := f.svc.Retry(ctx, 2, r.ID); !errors.Is(err, models.ErrNotFound) {
+		t.Errorf("retry by another user: %v", err)
+	}
+	if err := f.svc.Retry(ctx, 1, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.receipts.Get(r.ID); got.Status != models.ReceiptPending || got.StatusMessage != "" {
+		t.Errorf("after retry: %+v", got)
+	}
+}
+
+func TestTextMissingBeforeProcessing(t *testing.T) {
+	f := newReceiptFixture(t)
+	ctx := context.Background()
+	r, _ := f.svc.Upload(ctx, 1, upload("a.png", testutil.PNG(4, 4)))
+	if _, err := f.svc.Text(ctx, 1, r.ID); !errors.Is(err, models.ErrNotFound) {
+		t.Errorf("no text yet: %v", err)
 	}
 }
