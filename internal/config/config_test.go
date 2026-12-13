@@ -34,8 +34,33 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Storage.ReceiptPath != "./data/receipts" || cfg.Storage.MaxUploadBytes != 15<<20 {
 		t.Errorf("storage defaults: %+v", cfg.Storage)
 	}
-	if cfg.OCR.Language != "eng" || cfg.OCR.TesseractPath != "" || cfg.Processing.MaxRetries != 3 {
+	if cfg.OCR.Language != "eng" || cfg.OCR.TesseractPath != "" || cfg.OCR.Timeout != time.Minute ||
+		cfg.Processing.MaxRetries != 3 {
 		t.Errorf("ocr/processing defaults: %+v %+v", cfg.OCR, cfg.Processing)
+	}
+	if cfg.Processing.Workers != 2 || cfg.Processing.Timeout != 5*time.Minute ||
+		cfg.Processing.PollInterval != 10*time.Second {
+		t.Errorf("processing defaults: %+v", cfg.Processing)
+	}
+}
+
+func TestProcessingSettingsValidated(t *testing.T) {
+	cases := map[string]map[string]string{
+		"PROCESSING_WORKERS":       {"PROCESSING_WORKERS": "0"},
+		"MAX_PROCESSING_RETRIES":   {"MAX_PROCESSING_RETRIES": "-1"},
+		"PROCESSING_TIMEOUT":       {"PROCESSING_TIMEOUT": "1s"},
+		"PROCESSING_POLL_INTERVAL": {"PROCESSING_POLL_INTERVAL": "10ms"},
+		"OCR_TIMEOUT":              {"OCR_TIMEOUT": "10m", "PROCESSING_TIMEOUT": "5m"},
+	}
+	for want, extra := range cases {
+		env := validEnv()
+		for k, v := range extra {
+			env[k] = v
+		}
+		_, err := LoadFrom(envMap(env))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: error %v should mention %s", extra, err, want)
+		}
 	}
 }
 

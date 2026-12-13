@@ -58,11 +58,13 @@ type OpenAIConfig struct {
 	Model  string
 }
 
-// OCRConfig configures Tesseract (used from Phase 3). An empty TesseractPath
-// means "find tesseract on PATH".
+// OCRConfig configures Tesseract. An empty TesseractPath means "find
+// tesseract on PATH or in its usual install location".
 type OCRConfig struct {
 	TesseractPath string
 	Language      string
+	// Timeout bounds a single Tesseract run.
+	Timeout time.Duration
 }
 
 // StorageConfig controls where uploaded receipts are stored (Phase 2).
@@ -71,9 +73,17 @@ type StorageConfig struct {
 	MaxUploadBytes int64
 }
 
-// ProcessingConfig controls background OCR/AI processing (Phase 3+).
+// ProcessingConfig controls background text extraction (and, later, AI
+// extraction).
 type ProcessingConfig struct {
+	// MaxRetries is how often a temporary failure is retried automatically.
 	MaxRetries int
+	// Workers is the number of receipts processed concurrently.
+	Workers int
+	// Timeout bounds the processing of one receipt.
+	Timeout time.Duration
+	// PollInterval is how often idle workers check for queued receipts.
+	PollInterval time.Duration
 }
 
 // IsProduction reports whether the app runs in production mode.
@@ -121,13 +131,17 @@ func LoadFrom(lookup LookupFunc) (*Config, error) {
 		OCR: OCRConfig{
 			TesseractPath: r.str("TESSERACT_PATH", ""),
 			Language:      r.str("OCR_LANGUAGE", "eng"),
+			Timeout:       r.duration("OCR_TIMEOUT", time.Minute),
 		},
 		Storage: StorageConfig{
 			ReceiptPath:    r.str("RECEIPT_STORAGE_PATH", "./data/receipts"),
 			MaxUploadBytes: int64(r.integer("MAX_UPLOAD_SIZE_MB", 15)) << 20,
 		},
 		Processing: ProcessingConfig{
-			MaxRetries: r.integer("MAX_PROCESSING_RETRIES", 3),
+			MaxRetries:   r.integer("MAX_PROCESSING_RETRIES", 3),
+			Workers:      r.integer("PROCESSING_WORKERS", 2),
+			Timeout:      r.duration("PROCESSING_TIMEOUT", 5*time.Minute),
+			PollInterval: r.duration("PROCESSING_POLL_INTERVAL", 10*time.Second),
 		},
 	}
 
@@ -182,8 +196,23 @@ func (c *Config) validate(r *reader) {
 	if c.Storage.MaxUploadBytes <= 0 {
 		r.fail("MAX_UPLOAD_SIZE_MB must be positive")
 	}
-	if c.Processing.MaxRetries < 0 {
-		r.fail("MAX_PROCESSING_RETRIES must be zero or more")
+	if c.Processing.MaxRetries < 0 || c.Processing.MaxRetries > 20 {
+		r.fail("MAX_PROCESSING_RETRIES must be between 0 and 20")
+	}
+	if c.Processing.Workers < 1 || c.Processing.Workers > 32 {
+		r.fail("PROCESSING_WORKERS must be between 1 and 32")
+	}
+	if c.Processing.Timeout < 10*time.Second {
+		r.fail("PROCESSING_TIMEOUT must be at least 10s")
+	}
+	if c.Processing.PollInterval < time.Second {
+		r.fail("PROCESSING_POLL_INTERVAL must be at least 1s")
+	}
+	if c.OCR.Timeout < time.Second {
+		r.fail("OCR_TIMEOUT must be at least 1s")
+	}
+	if c.OCR.Timeout > c.Processing.Timeout {
+		r.fail("OCR_TIMEOUT must not be longer than PROCESSING_TIMEOUT")
 	}
 	if !ocrLanguageRe.MatchString(c.OCR.Language) {
 		r.fail("OCR_LANGUAGE must be Tesseract language codes such as eng or eng+swa, got %q", c.OCR.Language)
