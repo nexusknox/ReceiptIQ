@@ -1,5 +1,6 @@
 {{define "content"}}
 {{$r := .Data.Receipt}}
+{{$t := .Data.Text}}
 {{$zone := .CurrentUser.Timezone}}
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb small">
@@ -10,7 +11,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
     <div>
         <h1 class="h3 mb-1 text-break">{{$r.OriginalFilename}}</h1>
-        {{template "statusBadge" $r.Status}}
+        <span{{if $r.InQueue}} data-status-url="/receipts/{{$r.ID}}/status" data-status="{{$r.Status}}"{{end}}>{{template "statusBadge" $r.Status}}</span>
     </div>
     <a class="btn btn-outline-primary" href="/receipts/{{$r.ID}}/file?download=1">Download original</a>
 </div>
@@ -36,6 +37,39 @@
                 {{end}}
             </div>
         </section>
+
+        {{if $r.InQueue}}
+        <section class="card mt-4" aria-labelledby="textHeading">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></div>
+                <div>
+                    <h2 class="h6 mb-1" id="textHeading">Extracting text&hellip;</h2>
+                    <p class="small text-body-secondary mb-0" role="status">This page updates automatically when the text is ready.</p>
+                </div>
+            </div>
+        </section>
+        {{end}}
+
+        {{with $t}}
+        <section class="card mt-4" aria-labelledby="textHeading">
+            <div class="card-body">
+                <h2 class="h5 mb-3" id="textHeading">Extracted text</h2>
+                <ul class="list-inline small text-body-secondary mb-3">
+                    <li class="list-inline-item">Method: {{.Method.Label}}</li>
+                    {{if gt .PageCount 1}}<li class="list-inline-item">Pages: {{.PageCount}}</li>{{end}}
+                    {{if .Confidence}}<li class="list-inline-item">OCR confidence: {{percent .Confidence}}</li>{{end}}
+                    {{with .OCRLanguage}}<li class="list-inline-item">Language: {{.}}</li>{{end}}
+                    <li class="list-inline-item">{{.CharCount}} characters in {{millis .DurationMS}}</li>
+                </ul>
+                {{if .IsLowConfidence}}
+                    <div class="alert alert-warning small py-2">Text recognition was not confident about this receipt,
+                        so the text below may contain mistakes. A sharper, well-lit photo usually reads better.</div>
+                {{end}}
+                {{with .Notice}}<div class="alert alert-info small py-2">{{.}}</div>{{end}}
+                <pre class="receipt-text border rounded p-3 mb-0">{{.Content}}</pre>
+            </div>
+        </section>
+        {{end}}
     </div>
 
     <div class="col-lg-5">
@@ -46,8 +80,10 @@
                     <dt class="col-sm-4 text-body-secondary fw-normal">Status</dt>
                     <dd class="col-sm-8">
                         {{$r.Status.Label}}
-                        {{if eq $r.Status "pending"}}<div class="text-body-secondary">Stored and waiting for processing. Automatic text extraction is coming in a later update.</div>{{end}}
-                        {{with $r.StatusMessage}}<div class="text-body-secondary">{{.}}</div>{{end}}
+                        {{if eq $r.Status "pending"}}<div class="text-body-secondary">Stored and waiting for text extraction.</div>{{end}}
+                        {{if eq $r.Status "processing"}}<div class="text-body-secondary">Extracting the text now.</div>{{end}}
+                        {{if eq $r.Status "text_extracted"}}<div class="text-body-secondary">Reading the merchant, amounts and items from this text comes in a later update.</div>{{end}}
+                        {{with $r.StatusMessage}}<div class="{{if eq $r.Status "failed"}}text-danger{{else}}text-body-secondary{{end}}">{{.}}</div>{{end}}
                     </dd>
                     <dt class="col-sm-4 text-body-secondary fw-normal">Type</dt>
                     <dd class="col-sm-8 text-uppercase">{{$r.FileType}}</dd>
@@ -60,6 +96,20 @@
                 </dl>
             </div>
         </section>
+
+        {{if $r.CanRetry}}
+        <section class="card mb-4" aria-labelledby="retryHeading">
+            <div class="card-body">
+                <h2 class="h5 mb-1" id="retryHeading">Try again</h2>
+                <p class="small text-body-secondary">Fixed the problem above, or think it was temporary? Queue this
+                    receipt for text extraction again.</p>
+                <form method="post" action="/receipts/{{$r.ID}}/retry">
+                    {{template "csrf" .}}
+                    <button class="btn btn-primary" type="submit">Retry</button>
+                </form>
+            </div>
+        </section>
+        {{end}}
 
         <section class="card border-danger-subtle" aria-labelledby="deleteHeading">
             <div class="card-body">

@@ -159,6 +159,21 @@ var funcs = template.FuncMap{
 		return inZone(t, zone).Format("2 Jan 2006 15:04 MST")
 	},
 	"filesize": service.FormatBytes,
+	// percent renders an optional 0-100 score such as an OCR confidence
+	// as "87%" (nil shows a dash).
+	"percent": func(v *float64) string {
+		if v == nil {
+			return "—"
+		}
+		return fmt.Sprintf("%.0f%%", *v)
+	},
+	// millis renders a duration in milliseconds as "850 ms" or "2.4 s".
+	"millis": func(ms int) string {
+		if ms < 1000 {
+			return fmt.Sprintf("%d ms", ms)
+		}
+		return fmt.Sprintf("%.1f s", float64(ms)/1000)
+	},
 	// dict builds a map from key/value pairs so a partial can receive
 	// several values: {{template "x" (dict "A" 1 "B" 2)}}.
 	"dict": func(kv ...any) (map[string]any, error) {
@@ -186,6 +201,8 @@ var funcs = template.FuncMap{
 			return "text-bg-danger"
 		case models.ReceiptProcessing:
 			return "text-bg-info"
+		case models.ReceiptTextExtracted:
+			return "text-bg-primary"
 		case models.ReceiptAwaitingReview:
 			return "text-bg-warning"
 		}

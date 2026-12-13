@@ -157,7 +157,7 @@ func TestReceiptListKeepsFiltersInPagination(t *testing.T) {
 func TestReceiptPagePreviewsImagesOnly(t *testing.T) {
 	data := pages()["receipt"]
 	if body := render1(t, "receipt", data); !strings.Contains(body, `<img class="receipt-preview`) ||
-		!strings.Contains(body, `src="/receipts/7/file"`) || !strings.Contains(body, "waiting for processing") {
+		!strings.Contains(body, `src="/receipts/7/file"`) || !strings.Contains(body, "waiting for text extraction") {
 		t.Errorf("image receipt page wrong:\n%s", body)
 	}
 	data.Data = map[string]any{"Receipt": &pdfReceipt}
@@ -188,5 +188,52 @@ func TestDashboardShowsReceiptSummary(t *testing.T) {
 	if !strings.Contains(body, `href="/receipts/7"`) || !strings.Contains(body, `href="/receipts?status=failed"`) ||
 		strings.Contains(body, `href="/receipts?status=confirmed"`) {
 		t.Errorf("dashboard summary wrong:\n%s", body)
+	}
+}
+
+func TestReceiptPageProcessingStates(t *testing.T) {
+	data := pages()["receipt"]
+
+	// Queued receipts poll for status changes and offer no retry.
+	body := render1(t, "receipt", data)
+	if !strings.Contains(body, `data-status-url="/receipts/7/status"`) || !strings.Contains(body, `data-status="pending"`) ||
+		!strings.Contains(body, "Extracting text") || strings.Contains(body, `action="/receipts/7/retry"`) {
+		t.Errorf("pending receipt page wrong:\n%s", body)
+	}
+
+	// Failed receipts show the reason and a CSRF-protected Retry form.
+	data.Data = map[string]any{"Receipt": &pdfReceipt}
+	body = render1(t, "receipt", data)
+	retryRe := regexp.MustCompile(`(?s)<form method="post" action="/receipts/8/retry">(.*?)</form>`)
+	m := retryRe.FindStringSubmatch(body)
+	if m == nil || !strings.Contains(m[1], `name="csrf_token" value="tok"`) || strings.Contains(body, "data-status-url") {
+		t.Errorf("failed receipt page wrong:\n%s", body)
+	}
+}
+
+func TestReceiptPageShowsExtractedTextEscaped(t *testing.T) {
+	done := imageReceipt
+	done.Status = models.ReceiptTextExtracted
+	low := 41.6
+	text := &models.ReceiptText{Method: models.MethodOCR, Content: "SHOP <b>&</b>\nTOTAL 9.99", CharCount: 24,
+		PageCount: 1, Confidence: &low, OCRLanguage: "eng", Notice: "1 scanned page could not be read.", DurationMS: 2400}
+	data := pages()["receipt"]
+	data.Data = map[string]any{"Receipt": &done, "Text": text}
+	body := render1(t, "receipt", data)
+	for _, want := range []string{"Extracted text", "OCR (Tesseract)", "OCR confidence: 42%", "Language: eng",
+		"2.4 s", "SHOP &lt;b&gt;&amp;&lt;/b&gt;\nTOTAL 9.99", "may contain mistakes", "1 scanned page could not be read."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "<b>&</b>") || strings.Contains(body, "data-status-url") ||
+		strings.Contains(body, "/retry") {
+		t.Errorf("extracted receipt page wrong:\n%s", body)
+	}
+
+	high := 93.0
+	text.Confidence, text.Method, text.Notice = &high, models.MethodPDFText, ""
+	if body := render1(t, "receipt", data); strings.Contains(body, "may contain mistakes") {
+		t.Error("confident text flagged as inaccurate")
 	}
 }

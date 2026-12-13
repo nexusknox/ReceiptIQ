@@ -36,3 +36,12 @@ body {
     object-fit: contain;
     background: #fff;
 }
+
+.receipt-text {
+    max-height: 60vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    background: var(--bs-tertiary-bg);
+}
