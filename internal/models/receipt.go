@@ -5,12 +5,14 @@ import "time"
 // ReceiptStatus tracks where a receipt is in the processing pipeline.
 type ReceiptStatus string
 
-// Receipt statuses. Uploads start as pending. OCR and AI extraction (later
-// phases) move a receipt to processing and then awaiting_review or failed;
-// the user's confirmation makes it confirmed.
+// Receipt statuses. Uploads start as pending. A background worker moves a
+// receipt to processing and, once its text is extracted, to text_extracted
+// (or to failed). AI extraction (a later phase) moves it on to
+// awaiting_review; the user's confirmation makes it confirmed.
 const (
 	ReceiptPending        ReceiptStatus = "pending"
 	ReceiptProcessing     ReceiptStatus = "processing"
+	ReceiptTextExtracted  ReceiptStatus = "text_extracted"
 	ReceiptAwaitingReview ReceiptStatus = "awaiting_review"
 	ReceiptConfirmed      ReceiptStatus = "confirmed"
 	ReceiptFailed         ReceiptStatus = "failed"
@@ -18,7 +20,7 @@ const (
 
 // ReceiptStatuses lists every status in pipeline order.
 var ReceiptStatuses = []ReceiptStatus{
-	ReceiptPending, ReceiptProcessing, ReceiptAwaitingReview, ReceiptConfirmed, ReceiptFailed,
+	ReceiptPending, ReceiptProcessing, ReceiptTextExtracted, ReceiptAwaitingReview, ReceiptConfirmed, ReceiptFailed,
 }
 
 // Valid reports whether s is a known status.
@@ -38,6 +40,8 @@ func (s ReceiptStatus) Label() string {
 		return "Uploaded"
 	case ReceiptProcessing:
 		return "Processing"
+	case ReceiptTextExtracted:
+		return "Text extracted"
 	case ReceiptAwaitingReview:
 		return "Awaiting review"
 	case ReceiptConfirmed:
@@ -60,10 +64,31 @@ type Receipt struct {
 	SizeBytes        int64
 	ChecksumSHA256   string // lower-case hex
 	Status           ReceiptStatus
-	StatusMessage    string
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	// StatusMessage is shown to the owner (why processing failed, or that
+	// it will be retried). It never contains internal error details.
+	StatusMessage string
+	// ProcessingAttempts counts worker claims since the upload or the last
+	// manual retry.
+	ProcessingAttempts  int
+	ProcessingStartedAt *time.Time
+	// NextAttemptAt delays the next claim after a temporary failure.
+	NextAttemptAt *time.Time
+	// ProcessingError describes the last failure for troubleshooting. It
+	// is internal and never shown to users.
+	ProcessingError string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
+
+// InQueue reports whether the receipt is waiting for or undergoing
+// processing, so its status is about to change.
+func (r *Receipt) InQueue() bool {
+	return r.Status == ReceiptPending || r.Status == ReceiptProcessing
+}
+
+// CanRetry reports whether the user can queue the receipt for another
+// processing attempt.
+func (r *Receipt) CanRetry() bool { return r.Status == ReceiptFailed }
 
 // IsImage reports whether the receipt is an image that browsers can show
 // inline.

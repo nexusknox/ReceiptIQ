@@ -39,4 +39,8 @@ type Session struct {
 var (
 	ErrNotFound       = errors.New("not found")
 	ErrDuplicateEmail = errors.New("email already registered")
+	// ErrInvalidState is returned when an action does not apply to a
+	// record in its current state, such as retrying a receipt that has
+	// not failed.
+	ErrInvalidState = errors.New("action not allowed in the current state")
 )
