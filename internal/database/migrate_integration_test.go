@@ -32,7 +32,7 @@ func TestMigrationsRoundTrip(t *testing.T) {
 			break
 		}
 	}
-	for _, table := range []string{"users", "sessions", "receipts"} {
+	for _, table := range []string{"users", "sessions", "receipts", "receipt_texts"} {
 		var exists bool
 		db.QueryRowContext(ctx, `SELECT to_regclass('public.' || $1) IS NOT NULL`, table).Scan(&exists)
 		if exists {
