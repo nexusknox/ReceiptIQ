@@ -14,8 +14,10 @@ var flashMessages = map[string]string{
 	"welcome":          "Welcome to ReceiptIQ! Your account is ready.",
 	"logged_out":       "You have been logged out.",
 
-	"receipt_uploaded": "Your receipt was uploaded. It is waiting to be processed.",
-	"receipt_deleted":  "The receipt was deleted.",
+	"receipt_uploaded":          "Your receipt was uploaded. Its text is being extracted.",
+	"receipt_deleted":           "The receipt was deleted.",
+	"receipt_retry":             "The receipt was queued for text extraction again.",
+	"receipt_retry_unavailable": "Only receipts whose processing failed can be retried.",
 }
 
 const flashCookieName = "receiptiq_flash"

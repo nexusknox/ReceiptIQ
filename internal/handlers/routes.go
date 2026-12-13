@@ -38,6 +38,8 @@ func (h *Handlers) Routes(static fs.FS) http.Handler {
 	handle("POST /receipts", signedIn, h.UploadReceipt)
 	handle("GET /receipts/{id}", signedIn, h.ShowReceipt)
 	handle("GET /receipts/{id}/file", signedIn, h.ReceiptFile)
+	handle("GET /receipts/{id}/status", signedIn, h.ReceiptStatus)
+	handle("POST /receipts/{id}/retry", signedIn, h.RetryReceipt)
 	handle("POST /receipts/{id}/delete", signedIn, h.DeleteReceipt)
 
 	mux.HandleFunc("/", h.NotFound)

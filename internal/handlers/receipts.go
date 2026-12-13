@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"mime"
 	"net/http"
@@ -23,6 +24,8 @@ type ReceiptService interface {
 	StatusCounts(ctx context.Context, userID int64) (map[models.ReceiptStatus]int, error)
 	Delete(ctx context.Context, userID, id int64) error
 	Open(ctx context.Context, userID, id int64) (*models.Receipt, storage.File, error)
+	Retry(ctx context.Context, userID, id int64) error
+	Text(ctx context.Context, userID, id int64) (*models.ReceiptText, error)
 }
 
 // uploadOverhead allows for the multipart framing and the CSRF field on top
@@ -160,8 +163,18 @@ func (h *Handlers) ShowReceipt(w http.ResponseWriter, r *http.Request) {
 		h.notFoundOrError(w, r, err)
 		return
 	}
+	// Text exists once extraction has succeeded; its absence is normal.
+	text, err := h.Receipts.Text(r.Context(), currentUserID(r), id)
+	if err != nil && !errors.Is(err, models.ErrNotFound) {
+		h.serverError(w, r, err)
+		return
+	}
 	p := h.page(w, r, rc.OriginalFilename, "receipts")
-	p.Data = map[string]any{"Receipt": rc}
+	data := map[string]any{"Receipt": rc}
+	if text != nil {
+		data["Text"] = text
+	}
+	p.Data = data
 	h.Renderer.Render(w, http.StatusOK, "receipt", p)
 }
 
@@ -221,4 +234,69 @@ func (h *Handlers) DeleteReceipt(w http.ResponseWriter, r *http.Request) {
 	}
 	h.flash.set(w, "receipt_deleted")
 	http.Redirect(w, r, "/receipts", http.StatusSeeOther)
+}
+
+// RetryReceipt queues a receipt whose processing failed for another try.
+func (h *Handlers) RetryReceipt(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		h.NotFound(w, r)
+		return
+	}
+	if err := parseForm(w, r); err != nil {
+		h.badRequest(w, r)
+		return
+	}
+	err := h.Receipts.Retry(r.Context(), currentUserID(r), id)
+	switch {
+	case err == nil:
+		h.flash.set(w, "receipt_retry")
+	case errors.Is(err, models.ErrInvalidState):
+		h.flash.set(w, "receipt_retry_unavailable")
+	default:
+		h.notFoundOrError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/receipts/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+}
+
+// receiptStatus is the JSON returned by ReceiptStatus.
+type receiptStatus struct {
+	Status   models.ReceiptStatus `json:"status"`
+	Label    string               `json:"label"`
+	Message  string               `json:"message"`
+	InQueue  bool                 `json:"in_queue"`
+	CanRetry bool                 `json:"can_retry"`
+}
+
+// ReceiptStatus reports a receipt's processing status as JSON, for the
+// detail page to poll while processing runs.
+func (h *Handlers) ReceiptStatus(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		jsonError(w, http.StatusNotFound)
+		return
+	}
+	rc, err := h.Receipts.Get(r.Context(), currentUserID(r), id)
+	if errors.Is(err, models.ErrNotFound) {
+		jsonError(w, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		h.Logger.ErrorContext(r.Context(), "receipt status", "err", err,
+			"request_id", middleware.RequestIDFrom(r.Context()))
+		jsonError(w, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(receiptStatus{Status: rc.Status, Label: rc.Status.Label(),
+		Message: rc.StatusMessage, InQueue: rc.InQueue(), CanRetry: rc.CanRetry()})
+}
+
+func jsonError(w http.ResponseWriter, status int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": http.StatusText(status)})
 }
