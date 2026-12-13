@@ -88,7 +88,7 @@ func TestUploadViewServeDelete(t *testing.T) {
 
 	page := b.get(path)
 	if page.status != http.StatusOK || !strings.Contains(page.body, "Supermarket 12 March.png") ||
-		!strings.Contains(page.body, "Uploaded") || !strings.Contains(page.body, "waiting to be processed") ||
+		!strings.Contains(page.body, "Uploaded") || !strings.Contains(page.body, "Its text is being extracted") ||
 		!strings.Contains(page.body, `src="`+path+`/file"`) {
 		t.Fatalf("detail page: %d\n%s", page.status, page.body)
 	}

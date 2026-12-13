@@ -32,6 +32,10 @@ type app struct {
 	sessions *testutil.MemorySessions
 	receipts *testutil.MemoryReceipts
 	clock    *testutil.Clock
+	// proc processes queued receipts with extractor, standing in for the
+	// background workers.
+	proc      *service.ProcessingService
+	extractor *stubExtractor
 	// storageDir is where uploaded files are written.
 	storageDir string
 }
@@ -84,9 +88,19 @@ func newApp(t *testing.T) *app {
 		MaxUploadBytes: testMaxUpload,
 	})
 	csrf.OnBodyTooLarge(h.BodyTooLarge)
+
+	extractor := &stubExtractor{}
+	proc, err := service.NewProcessingService(store.Processing(), files, extractor,
+		service.ProcessingOptions{Timeout: 5 * time.Second, MaxRetries: 3, OCRLanguage: "eng"}, logger,
+		service.WithClock(clock.Now))
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	srv := httptest.NewServer(h.Routes(web.Static()))
 	t.Cleanup(srv.Close)
-	return &app{server: srv, sessions: sessions, receipts: receipts, clock: clock, storageDir: storageDir}
+	return &app{server: srv, sessions: sessions, receipts: receipts, clock: clock, storageDir: storageDir,
+		proc: proc, extractor: extractor}
 }
 
 // browser is an HTTP client with a cookie jar that does not follow redirects.
