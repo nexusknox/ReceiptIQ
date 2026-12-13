@@ -27,15 +27,25 @@
 - [x] Friendly "file too large" handling; CSRF protection for multipart uploads
 - [x] Unit, handler and PostgreSQL integration tests
 
-## Phase 3: OCR and text extraction (waiting for approval)
+## Phase 3: OCR and text extraction (done)
 
-- [ ] Tesseract OCR for images, PDF text extraction, OCR fallback for scanned PDFs
-- [ ] OCR result storage, processing error handling and retries
-- [ ] Background worker that picks up pending receipts
+- [x] Tesseract runner: no shell, per-run timeout, bounded output, stderr kept for logs, missing binary and language data detected
+- [x] Image preparation in Go: EXIF orientation, grayscale, scaling; rotated retries for weak OCR results
+- [x] PDF text layer extraction with size limits and parser panic recovery
+- [x] OCR fallback for scanned PDF pages via embedded JPEG and Flate images (with PNG predictors)
+- [x] `receipt_texts` storage: text, method, per-page ranges, OCR confidence, language, notice, timing
+- [x] New `text_extracted` status; processing queue with SKIP LOCKED claims, attempts, back-off, stale run recovery
+- [x] Permanent vs temporary failures with user-facing messages; `MAX_PROCESSING_RETRIES`; Retry button
+- [x] Background workers woken on upload and retry; status polling on the receipt page
+- [x] Server starts without Tesseract (warning logged); text PDFs still work, images fail with an actionable message
+- [x] Unit tests (fake Tesseract helper process, hand-built PDFs), handler and PostgreSQL integration tests; optional real-Tesseract test
+
+## Phase 4: AI-assisted receipt extraction (waiting for approval)
+
+- [ ] OpenAI structured extraction from the stored text (receipts in `text_extracted`), validation and categorization
 
 ## Later phases
 
-- [ ] OpenAI structured extraction, validation and categorization
 - [ ] Review and correction, transaction confirmation and management
 - [ ] Search, filters and Chart.js analytics
 - [ ] Budgets
@@ -47,7 +57,13 @@
 - No password reset or email verification yet (no email support is specified so far).
 - No rate limiting on login and registration yet.
 - The time zone field accepts any IANA zone name but only suggests common ones.
-- Uploaded receipts stay in the Uploaded (pending) status until OCR arrives in Phase 3.
+- Receipts stop at Text extracted until AI extraction arrives in Phase 4.
+- OCR quality depends on the photo; there is no deskewing or binarization beyond what Tesseract does itself, and rotation is only retried for weak results.
+- Scanned PDF pages stored as CCITT fax, JBIG2 or JPEG 2000 images, inline images and vector-outlined text cannot be read (no pure-Go rasterizer); such pages are reported as unreadable.
+- Encrypted PDFs that open without a password: the text layer is read, but their embedded images are not OCR'd.
+- Receipts that were extracted cannot be reprocessed from the UI yet (Retry is for failed receipts); reprocessing is a Phase 9 idea.
+- OCR runs on the web server host; there is no separate worker process or cross-server queue beyond PostgreSQL row locks.
+- Very large images (up to 80 megapixels) are decoded in memory before being scaled down; keep `PROCESSING_WORKERS` modest on small servers.
 - One file per upload; bulk upload is a Phase 9 idea.
 - PDFs are not previewed in the page (download only), and images have no thumbnails in the list.
 - HEIC/HEIF photos (common on iPhones) are not accepted; users must export them as JPEG.
