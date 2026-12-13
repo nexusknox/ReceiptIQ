@@ -22,17 +22,26 @@ func NewReceiptRepository(db DBTX) *ReceiptRepository {
 }
 
 const receiptColumns = `id, user_id, original_filename, storage_key, file_type, content_type,
-	size_bytes, checksum_sha256, status, status_message, created_at, updated_at`
+	size_bytes, checksum_sha256, status, status_message, processing_attempts, processing_started_at,
+	next_attempt_at, processing_error, created_at, updated_at`
 
 // maxListLimit caps a single page of receipts.
 const maxListLimit = 100
 
 func scanReceipt(row scanner) (*models.Receipt, error) {
 	var r models.Receipt
+	var started, next sql.NullTime
 	err := row.Scan(&r.ID, &r.UserID, &r.OriginalFilename, &r.StorageKey, &r.FileType, &r.ContentType,
-		&r.SizeBytes, &r.ChecksumSHA256, &r.Status, &r.StatusMessage, &r.CreatedAt, &r.UpdatedAt)
+		&r.SizeBytes, &r.ChecksumSHA256, &r.Status, &r.StatusMessage, &r.ProcessingAttempts, &started,
+		&next, &r.ProcessingError, &r.CreatedAt, &r.UpdatedAt)
 	if err != nil {
 		return nil, err
+	}
+	if started.Valid {
+		r.ProcessingStartedAt = &started.Time
+	}
+	if next.Valid {
+		r.NextAttemptAt = &next.Time
 	}
 	return &r, nil
 }
@@ -143,6 +152,37 @@ func (r *ReceiptRepository) CountByStatus(ctx context.Context, userID int64) (ma
 func (r *ReceiptRepository) DeleteForUser(ctx context.Context, userID, id int64) (*models.Receipt, error) {
 	return oneReceipt(r.db.QueryRowContext(ctx,
 		`DELETE FROM receipts WHERE id = $1 AND user_id = $2 RETURNING `+receiptColumns, id, userID))
+}
+
+// RetryForUser puts the user's failed receipt back in the processing queue
+// with a fresh attempt count. It returns models.ErrNotFound for a missing
+// or foreign receipt and models.ErrInvalidState when the receipt has not
+// failed. Retrying a receipt that is already pending is a no-op.
+func (r *ReceiptRepository) RetryForUser(ctx context.Context, userID, id int64) error {
+	var status models.ReceiptStatus
+	err := r.db.QueryRowContext(ctx, `
+		WITH target AS (
+			SELECT id, status FROM receipts WHERE id = $1 AND user_id = $2
+		), retried AS (
+			UPDATE receipts rc
+			SET status = 'pending', status_message = '', processing_attempts = 0,
+			    processing_started_at = NULL, next_attempt_at = NULL, processing_error = ''
+			FROM target
+			WHERE rc.id = target.id AND target.status = 'failed'
+			RETURNING rc.id
+		)
+		SELECT CASE WHEN EXISTS (SELECT 1 FROM retried) THEN 'pending' ELSE target.status END
+		FROM target`, id, userID).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("retry receipt: %w", err)
+	}
+	if status != models.ReceiptPending {
+		return models.ErrInvalidState
+	}
+	return nil
 }
 
 // escapeLike escapes the LIKE wildcards in s (the default escape is '\').
